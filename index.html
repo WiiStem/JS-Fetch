@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <style>
+        :root{
+            --poke-width: 80px;
+        }
+        .container{
+            background-image: url(background.jpg);
+            min-height: 600px;
+            background-size: cover;
+            position: relative;
+            overflow:hidden;
+        }
+        .pokelist, .container{
+            max-width: 1200px;
+            margin: 5%;
+            display: flex;
+            flex-wrap: wrap;
+        }
+        .pokebutton{
+            width: 20%;
+            display: inline-block;
+            border: 1px solid black;
+            padding: .5em;
+            text-align: center;
+            box-sizing: border-box;
+            margin: 0px;
+             user-select: none;
+        }
+        .pokebutton:hover{
+            background-color: lightgray;
+            cursor: pointer;
+            border: 1px solid red;
+        }
+        .pokebutton:active{
+            background-color: darkgray;
+        }
+        .pokebutton.clicked{
+            background-color: green;
+        }
+        #ButtonList{
+            border: 5px solid orange;
+            display:none;
+        }
+        .pokeimg{
+            position: absolute;
+            top:0;
+            left:0;
+            width:var(--poke-width)
+        }
+        h1{
+            text-align:center;
+        }
+        #scene{
+            cursor: crosshair;
+        }
+        .pokeimg {
+            transition: transform 0.6s ease-out, opacity 0.6s ease-out;
+        }
+        .explode {
+            transform: scale(3) rotate(720deg);
+            opacity: 0;
+            filter: blur(5px);
+        }
+        .laser-dot{
+            position:absolute;
+            width:8px; height:8px; border-radius: 50%;
+            background: red;
+            box-shadow: 0 0 8px 4px rgba(225, 0,0,.6);
+            pointer-events:none;
+            transform:translate(-50%, -50%);
+            animation: fadeout .5s linear forwards;
+        }
+        @keyframes fadeout {
+            from { opacity: 1; transform: translate(-50%, -50%) scale(1);}
+            to { opacity: 0; transform: translate(-50%, -50%) scale(2);}
+        }
+        #pokeDestroyed, #pokeTotal, #accuracy{
+            display:flex;
+            padding: 1em;
+
+        }
+
+        #stats {
+            display: flex;
+            justify-content: space-between;
+            padding: 1em;
+            max-width: 800px;
+            margin: 0 auto;
+            font-weight: bold;
+            font-size: 1.2em;
+        }
+        #stats > div {
+            flex: 1;
+            text-align: center;
+        }
+        #controls {
+            display: flex;
+            justify-content: center;
+            gap: 2em;
+            align-items: center;
+            padding: 1em;
+            font-size: 1.1em;
+        }
+        #controls button {
+            padding: 0.5em 1em;
+            font-size: 1em;
+            cursor: pointer;
+        }
+        #controls label {
+            display: flex;
+            align-items: center;
+            gap: 0.5em;
+        }
+    </style>
+</head>
+<body>
+    <!-- APIs let your product or service connect with others 
+     without knowing the underlying implementation-->
+     <!--We are going to be using fetch in interact with a REST API-->
+     <h1>Poke Hunt!</h1>
+     <div id="stats">
+        <div id="pokeDestroyed">Total Destroyed:</div>
+        <div id="pokeTotal">Total:</div>
+        <div id="accuracy">Accuracy:</div>
+    </div>
+    <div id="controls">
+        <input type="checkbox" id="lasercheck">Laser Off/On
+        <button id="Start">Start</button>
+    </div>
+     <div class="container" id="scene">
+     </div>
+     <!--<div class="pokebutton"></div>-->
+     <div class="pokelist" id="ButtonList">
+     </div>
+     <script>
+
+        let totalDestroyed = 0;
+        let totalDropped = 0;
+
+        const buttonList = document.getElementById("ButtonList");
+        const scene = document.getElementById("scene");
+        const droppedPokes = [];
+        function createPokeButton(pokerecord){
+            let pokediv = document.createElement("div");
+            pokediv.classList.add("pokebutton");
+            pokediv.dataset.url = pokerecord.url;
+            pokediv.innerHTML = pokerecord.name;
+            return pokediv;
+        }
+
+        function getRandomInt(min, max){
+            min = Math.ceil(min);
+            max = Math.floor(max);
+            return Math.floor(Math.random() * (max - min +1)) +min;
+        }
+
+        function createPokeImg(pokemon){
+            const pokeImg = document.createElement("img");
+            pokeImg.src = pokemon.sprites.other["official-artwork"].front_default ;
+            pokeImg.classList.add("pokeimg");
+            pokeImg.style.left = getRandomInt(0, scene.clientWidth - 80) + "px";
+            pokeImg.dataset.top = -80;
+            pokeImg.style.top = pokeImg.dataset.top + "px";
+            pokeImg.dataset.cry = pokemon.cries.latest;
+            return pokeImg;
+        }
+
+        function pokeHit(event){
+            this.removeEventListener("click", pokeHit);
+            this.removeEventListener("mouseover", pokeHit);
+            this.classList.add("explode");
+            let cry = new Audio(this.dataset.cry);
+            cry.play();
+            totalDestroyed++;
+            document.getElementById("pokeDestroyed").textContent = `Total Destroyed: ${totalDestroyed}`;
+            updateAccuracy();
+        }
+
+        function dropPoke(url){
+            fetch(url)
+            .then(response => 
+                response.json()
+            ).then(data=>{
+                console.log(data);
+                let poke = createPokeImg(data);
+                //add poke to list
+                droppedPokes.push(poke);
+                totalDropped++;
+                document.getElementById("pokeTotal").textContent = `Total: ${totalDropped}`;
+                scene.append(poke)
+                let speed = scene.clientHeight / 3; // Fall in 3 seconds
+
+                let interval = setInterval(function(){
+                    let top = Number(poke.dataset.top);
+                    top += speed / 100;
+                    poke.dataset.top = top;
+                    poke.style.top = poke.dataset.top + "px";
+    
+                    if (top > scene.clientHeight){
+                        clearInterval(interval);
+                        //remove poke from list
+                        const index = droppedPokes.indexOf(poke); // Find the index of 'pokes'
+                        
+                        if (index > -1) {
+                            droppedPokes.splice(index, 1); // Remove 1 element at the found index
+                        }
+                        poke.remove();
+
+                    }
+                }, 10)
+                poke.addEventListener("click", pokeHit);
+                
+                if(lasercheck.checked){
+                    poke.addEventListener("mouseover", pokeHit)
+                }
+            });
+        }
+
+        buttonList.addEventListener("click", (event) => {
+            const element = event.target.closest(".pokebutton")
+            element.classList.add("clicked");
+            let url = element.dataset.url;
+            //console.log(url);
+            
+        
+}
+
+        )
+        function start(){
+        //fetch GET request:
+            fetch("https://pokeapi.co/api/v2/pokemon/?limit=2000")
+                .then(response => 
+                    response.json()
+                ).then(data=>{
+                    console.log(data);
+                    console.log(data.results);
+                    for(pokemon of data.results){
+                        //console.log(pokemon);
+                        buttonList.append(createPokeButton(pokemon))
+                    }
+                    let pokelist = data.results;
+                    let game = setInterval(function(){
+                        let idx = Math.floor(Math.random()*pokelist.length);
+                        let poke = pokelist[idx];
+                        //remove that pokemon from the list
+                        pokelist.splice(idx, 1);
+                        dropPoke(poke.url);
+                    }, 1000)
+                })
+                  
+ 
+        }
+        
+        lasercheck.addEventListener("click", () => {
+                    if (lasercheck.checked) {
+                      scene.addEventListener("mousemove", lasermode);
+                      for (p of droppedPokes){
+                        p.addEventListener("mouseover", pokeHit)
+                      }
+                    } else {
+                      scene.removeEventListener("mousemove", lasermode);
+                      for (p of droppedPokes){
+                        p.removeEventListener("mouseover", pokeHit)
+                      }
+                    }
+        });
+
+        function updateAccuracy() {
+            let acc = totalDropped === 0 ? 0 : ((totalDestroyed / totalDropped) * 100).toFixed(2);
+            document.getElementById("accuracy").textContent = `Accuracy: ${acc}%`;
+        }
+         
+        /*GPT'd  the laser*/
+        function lasermode(e) {
+            const rect = scene.getBoundingClientRect();
+            // ignore events outside the scene (e.g., when moving fast)
+            if (e.clientX < rect.left || e.clientX > rect.right ||
+                e.clientY < rect.top  || e.clientY > rect.bottom) return;
+            const dot = document.createElement("div");
+            dot.className = "laser-dot";
+            dot.style.left = `${e.clientX - rect.left}px`;
+            dot.style.top  = `${e.clientY - rect.top}px`;
+            scene.appendChild(dot);
+            dot.addEventListener("animationend", () => dot.remove());
+        }
+ 
+        const Start = document.getElementById("Start")
+        Start.addEventListener("click", (event) => {
+            start();
+        })
+     </script>
+    </body>
+</html>
+ 
